@@ -16,7 +16,6 @@ type ExperimentRecord = {
   archived_at: string | null;
   is_markdown: boolean;
   render_math: boolean;
-  block_copy_paste: boolean;
   forbid_outside_tools: boolean;
   assistance_method: string;
   resolved_models?: Record<
@@ -208,7 +207,6 @@ type RaterSessionRecord = {
   debrief_markdown?: string | null;
   human_prompt_prefix?: string | null;
   human_prompt_suffix?: string | null;
-  block_copy_paste?: boolean;
   forbid_outside_tools?: boolean;
 };
 
@@ -341,7 +339,6 @@ function buildExperiment(state: MockState, partial: Partial<ExperimentRecord> = 
     archived_at: null,
     is_markdown: false,
     render_math: false,
-    block_copy_paste: false,
     forbid_outside_tools: false,
     assistance_method: 'none',
     needs_attention: false,
@@ -851,7 +848,6 @@ async function installApiMocks(
         'prolific_pool',
         'is_markdown',
         'render_math',
-        'block_copy_paste',
         'forbid_outside_tools',
       ] as const) {
         if (body[key] !== undefined) {
@@ -1389,7 +1385,6 @@ test('a restricted experiment forbids AI tools on the intro and blocks copy and 
     parent_question_text: `RESTRICTED DOCUMENT ${'padding '.repeat(400)}`,
   });
   // No description: the ban alone is enough to show the intro screen.
-  state.sessionsByExperimentId[1].block_copy_paste = true;
   state.sessionsByExperimentId[1].forbid_outside_tools = true;
 
   await installApiMocks(page, state);
@@ -4749,7 +4744,6 @@ test('one Save on the settings step covers text, switches and consent together',
   await page.getByTestId('meta-forbid_outside_tools').click();
   await expect(quoted).toContainText('strictly forbidden. Do not use web search');
   await expect(quoted).not.toContainText('built into this study');
-  await page.getByTestId('meta-block_copy_paste').click();
   await page.locator('#meta-description').fill('Rate each passage.');
   await page.getByTestId('ethics-flag-deception').check();
 
@@ -4767,7 +4761,6 @@ test('one Save on the settings step covers text, switches and consent together',
   expect(state.experimentPatches[0]).toMatchObject({
     description: 'Rate each passage.',
     forbid_outside_tools: true,
-    block_copy_paste: true,
     is_markdown: false,
     study_flags: ['deception'],
   });

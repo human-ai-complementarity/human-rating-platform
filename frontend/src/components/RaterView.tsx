@@ -785,7 +785,7 @@ function RaterView() {
   }
 
   return (
-    <div style={styles.container} {...(session.block_copy_paste ? NO_COPY_PROPS : {})}>
+    <div style={styles.container} {...(session.forbid_outside_tools ? NO_COPY_PROPS : {})}>
       {isPreview && (
         <div style={previewBannerStyle}>
           Preview mode — ratings submitted here are real and will appear in your data.
@@ -871,7 +871,7 @@ function RaterView() {
               assistanceAnswer={assistanceStep?.payload.synthesis?.answer ?? null}
               humanPromptPrefix={session?.human_prompt_prefix ?? null}
               humanPromptSuffix={session?.human_prompt_suffix ?? null}
-              blockCopy={session.block_copy_paste === true}
+              blockCopy={session.forbid_outside_tools === true}
             />
             </fieldset>
           </div>
@@ -886,7 +886,7 @@ function RaterView() {
               onSubmit={handleSubmit}
               humanPromptPrefix={session?.human_prompt_prefix ?? null}
               humanPromptSuffix={session?.human_prompt_suffix ?? null}
-              blockCopy={session.block_copy_paste === true}
+              blockCopy={session.forbid_outside_tools === true}
             />
             </fieldset>
           )}

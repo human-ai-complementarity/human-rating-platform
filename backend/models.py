@@ -183,10 +183,12 @@ class Experiment(SQLModel, table=True):
         default=False,
         sa_column=Column(Boolean, nullable=False, server_default=text("false")),
     )
-    block_copy_paste: bool = Field(
-        default=False,
-        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
-    )
+    # The one rater restriction, with two effects: the instruction screen says
+    # internet and AI tools are strictly forbidden (the study's own built-in
+    # assistance is exempt), and the rating screen blocks select, copy, cut
+    # and paste. The retired `block_copy_paste` column is still in the table,
+    # unmapped, until a later migration drops it: the release before this one
+    # selects it, so dropping it here would break that release mid-deploy.
     forbid_outside_tools: bool = Field(
         default=False,
         sa_column=Column(Boolean, nullable=False, server_default=text("false")),
