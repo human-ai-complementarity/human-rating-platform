@@ -389,7 +389,12 @@ async def _refresh_round_statuses(rounds: list[ExperimentRound], db: AsyncSessio
 
     changed = False
     for round_ in rounds:
-        if round_.prolific_study_status in ROUND_SYNC_SKIP_STATUSES:
+        # A rater still working when the study completed keeps the round
+        # refreshing until their submission settles, or the count sticks.
+        if (
+            round_.prolific_study_status in ROUND_SYNC_SKIP_STATUSES
+            and not round_.submissions_in_progress
+        ):
             continue
         try:
             prolific_study = await get_study(
