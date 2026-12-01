@@ -75,7 +75,7 @@ function Feedback({ experimentId, experimentName, experimentStatus, onBack }: Fe
   const [includePreview, setIncludePreview] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
-  const [theme, setTheme] = useState<number | null>(null);
+  const [theme, setTheme] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('newest');
   const [shown, setShown] = useState(PAGE_SIZE);
@@ -137,8 +137,13 @@ function Feedback({ experimentId, experimentName, experimentStatus, onBack }: Fe
     return map;
   }, [summary]);
 
+  const activeTheme = useMemo(
+    () => summary?.themes.find((t) => t.label === theme) ?? null,
+    [summary, theme]
+  );
+
   const visible = useMemo(() => {
-    const activeIds = theme !== null && summary ? new Set(summary.themes[theme]?.rater_ids) : null;
+    const activeIds = activeTheme ? new Set(activeTheme.rater_ids) : null;
     const needle = query.trim().toLowerCase();
     const filtered = responses.filter(
       (r) =>
@@ -150,7 +155,7 @@ function Feedback({ experimentId, experimentName, experimentStatus, onBack }: Fe
     return sort === 'longest'
       ? [...filtered].sort((a, b) => b.feedback.length - a.feedback.length)
       : filtered;
-  }, [responses, summary, theme, query, sort]);
+  }, [responses, activeTheme, query, sort]);
 
   const backLink = <BackLink label="Experiment" onClick={onBack} />;
 
@@ -182,7 +187,6 @@ function Feedback({ experimentId, experimentName, experimentStatus, onBack }: Fe
   const share = data.total_raters > 0 ? Math.round((responses.length / data.total_raters) * 100) : 0;
   const medianWords = median(responses.map((r) => wordCount(r.feedback)));
   const timedOut = responses.filter((r) => r.timed_out).length;
-  const activeTheme = theme !== null && summary ? summary.themes[theme] : null;
 
   return (
     <div className="admin-page">
@@ -261,9 +265,9 @@ function Feedback({ experimentId, experimentName, experimentStatus, onBack }: Fe
         summary={summary}
         generating={generating || writing}
         error={summaryError ?? data.summary_error}
-        activeTheme={theme}
-        onPickTheme={(i) => {
-          setTheme((current) => (current === i ? null : i));
+        activeTheme={activeTheme?.label ?? null}
+        onPickTheme={(label) => {
+          setTheme((current) => (current === label ? null : label));
           setShown(PAGE_SIZE);
         }}
         onGenerate={generate}
@@ -358,7 +362,7 @@ function ResponseItem({
         {r.timed_out && <TimedOutPill />}
         {r.is_preview && <span className="fb-pill">Preview</span>}
         <span className="an-card-meta" style={{ marginTop: 0 }}>
-          {formatDate(r.session_end ?? r.session_start)} · {r.num_ratings} ratings
+          {formatDate(r.session_end ?? r.session_start)} · {r.num_ratings} {r.num_ratings === 1 ? 'rating' : 'ratings'}
         </span>
         <span style={{ flex: '1 1 auto' }} />
         {themes.map((t) => (
@@ -386,8 +390,8 @@ function SummaryCard({
   summary: FeedbackSummary | null;
   generating: boolean;
   error: string | null;
-  activeTheme: number | null;
-  onPickTheme: (index: number) => void;
+  activeTheme: string | null;
+  onPickTheme: (label: string) => void;
   onGenerate: () => void;
 }) {
   const count = data.summary_response_count;
@@ -528,13 +532,13 @@ function SummaryCard({
             </span>
           </div>
           <div className="fb-themes">
-            {summary.themes.map((t, i) => (
+            {summary.themes.map((t) => (
               <button
-                key={`${t.label}-${i}`}
+                key={t.label}
                 type="button"
                 className="fb-theme"
-                aria-pressed={activeTheme === i}
-                onClick={() => onPickTheme(i)}
+                aria-pressed={activeTheme === t.label}
+                onClick={() => onPickTheme(t.label)}
               >
                 <span className="fb-theme-top">
                   <span className="fb-dot" style={{ background: TONE_COLOR[t.tone] }} />

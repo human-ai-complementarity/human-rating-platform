@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 
@@ -114,11 +115,12 @@ def test_a_summary_keeps_only_what_the_responses_back_up(
                 {
                     "label": "Timer too short",
                     "tone": "negative",
-                    # A string id, a duplicate and an id that is not a response.
-                    "rater_ids": [f"R{timer}", liked, timer, 99999],
+                    # A string id, a repeat and an id that is not a response.
+                    "rater_ids": [f"R{timer}", timer, liked, timer, 99999],
                     "quote": "the timer   ran out on long questions",
                 },
                 {"label": "Nobody said this", "tone": "negative", "rater_ids": [99999]},
+                {"label": "timer too short", "tone": "negative", "rater_ids": [liked]},
                 {"label": "Odd tone", "tone": "angry", "rater_ids": [timer]},
             ],
         }
@@ -194,3 +196,27 @@ def test_no_api_key_means_no_summary(client: TestClient, terms_source, min_respo
     assert "LLM__OAI_API_KEY" in page["summary_unavailable_reason"]
     response = client.post(f"/api/admin/experiments/{experiment_id}/feedback/summary")
     assert response.status_code == 503
+
+
+def test_a_second_request_while_one_is_being_written_starts_nothing(
+    client: TestClient, terms_source, min_responses, monkeypatch
+):
+    calls: list[int] = []
+
+    async def slow_complete(messages, **_kwargs):
+        calls.append(1)
+        await asyncio.sleep(0.5)
+        return json.dumps({"overview": "Done.", "themes": []})
+
+    monkeypatch.setattr(feedback_service, "complete", slow_complete)
+    experiment_id = _create_experiment(client)
+    _upload(client, experiment_id)
+    _leave_feedback(client, experiment_id, "PID_A", "One.")
+    _leave_feedback(client, experiment_id, "PID_B", "Two.")
+
+    first = client.post(f"/api/admin/experiments/{experiment_id}/feedback/summary")
+    assert first.status_code == 202
+    assert client.get(f"/api/admin/experiments/{experiment_id}/feedback").json()["summary_writing"]
+    page = _write_summary(client, experiment_id)
+    assert page["summary"]["overview"] == "Done."
+    assert calls == [1]

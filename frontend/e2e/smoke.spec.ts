@@ -319,6 +319,7 @@ type MockState = {
   // (null: the call fails).
   feedbackSummaryRequests: number[];
   feedbackSummaryReply: Record<string, unknown> | null;
+  feedbackSummaryPolls: number;
   statsByExperimentId: Record<number, Record<string, unknown>>;
   questionsBySessionToken: Record<string, RaterQuestionRecord>;
   nextExperimentId: number;
@@ -497,6 +498,7 @@ function createMockState(): MockState {
     feedbackByExperimentId: {},
     feedbackSummaryRequests: [],
     feedbackSummaryReply: null,
+    feedbackSummaryPolls: 0,
     statsByExperimentId: {},
     questionsBySessionToken: {},
     nextExperimentId: 1,
@@ -947,7 +949,9 @@ async function installApiMocks(
       const experimentId = extractExperimentId(url);
       state.feedbackSummaryRequests.push(experimentId);
       const feedback = state.feedbackByExperimentId[experimentId];
-      if (state.feedbackSummaryReply) {
+      if (state.feedbackSummaryPolls > 0) {
+        feedback.summary_writing = true;
+      } else if (state.feedbackSummaryReply) {
         feedback.summary = state.feedbackSummaryReply;
       } else {
         feedback.summary_error = "Couldn't write the summary (RuntimeError). Try again.";
@@ -957,7 +961,12 @@ async function installApiMocks(
     }
 
     if (pathname.startsWith('/api/admin/') && pathname.endsWith('/feedback') && method === 'GET') {
-      await fulfillJson(route, 200, state.feedbackByExperimentId[extractExperimentId(url)]);
+      const feedback = state.feedbackByExperimentId[extractExperimentId(url)];
+      if (feedback?.summary_writing && --state.feedbackSummaryPolls <= 0) {
+        feedback.summary_writing = false;
+        feedback.summary = state.feedbackSummaryReply;
+      }
+      await fulfillJson(route, 200, feedback);
       return;
     }
 
@@ -3316,6 +3325,29 @@ test.describe('feedback page', () => {
     // The old summary stays on screen.
     await expect(summary).toContainText('An older summary.');
   });
+
+  test('a summary being written shows progress until it lands', async ({ page }) => {
+    const state = feedbackState();
+    state.feedbackSummaryPolls = 2;
+    state.feedbackSummaryReply = {
+      overview: 'Written in the background.',
+      themes: [],
+      response_count: 3,
+      current_response_count: 3,
+      model: 'oai/gpt-6-luna',
+      requested_by: null,
+      created_at: '2026-07-25T09:00:00Z',
+      stale: false,
+    };
+    await installApiMocks(page, state);
+    await page.goto('/admin/experiments/1/feedback');
+
+    await page.getByRole('button', { name: 'Write summary' }).click();
+    const summary = page.getByTestId('feedback-summary');
+    await expect(summary).toContainText('Reading 3 responses');
+    await expect(summary).toContainText('Written in the background.', { timeout: 10_000 });
+  });
+
 
   test('too few responses offers no summary', async ({ page }) => {
     const state = feedbackState({

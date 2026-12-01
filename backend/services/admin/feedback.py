@@ -149,9 +149,8 @@ def _squash(text: str) -> str:
 def _rater_ids(value: Any, known: set[int]) -> list[int]:
     ids: list[int] = []
     for item in value if isinstance(value, list) else []:
-        digits = re.sub(r"\D", "", str(item))
-        if digits and int(digits) in known and int(digits) not in ids:
-            ids.append(int(digits))
+        if isinstance(item, int) and item in known and item not in ids:
+            ids.append(item)
     return ids
 
 
@@ -173,7 +172,7 @@ def parse_summary(raw: str, rows: list[FeedbackRow]) -> tuple[str, list[dict[str
             continue
         label = str(item.get("label") or "").strip()
         ids = _rater_ids(item.get("rater_ids"), set(feedback_by_id))
-        if not label or not ids:
+        if not label or not ids or any(t["label"].lower() == label.lower() for t in themes):
             continue
         tone = str(item.get("tone") or "").strip().lower()
         quote = str(item.get("quote") or "").strip().strip("\"'“”").strip()
