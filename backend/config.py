@@ -265,6 +265,17 @@ class PilotCheckSettings(_StrictModel):
         return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
+class FeedbackSummarySettings(_StrictModel):
+    """The AI summary on an experiment's feedback page: one LLM call over the
+    free text raters left on the end-of-session screen."""
+
+    # <provider>/<model-id>, the same spelling as assistance_models entries.
+    model: str = LLMModels.CLAUDE_SONNET
+    # Fewer responses than this and there is nothing to find themes in; the
+    # page lists them and offers no summary.
+    min_responses: int = Field(default=5, ge=1, le=1000)
+
+
 class PrefetchSettings(_StrictModel):
     enable_all: bool = False
     worker_count: int = Field(default=8, ge=2, le=64)
@@ -293,6 +304,7 @@ class Settings(BaseSettings):
     media: MediaSettings = Field(default_factory=MediaSettings)
     prefetch: PrefetchSettings = Field(default_factory=PrefetchSettings)
     pilot_check: PilotCheckSettings = Field(default_factory=PilotCheckSettings)
+    feedback_summary: FeedbackSummarySettings = Field(default_factory=FeedbackSummarySettings)
 
     # Admin/session config (mapped from flat env vars for ergonomics)
     admin_auth_enabled: bool = Field(default=True)

@@ -157,6 +157,8 @@ Once the pilot closes, a **Recommendation for next round** panel appears with a 
 
 The **Overview** section shows live progress. From there you can open analytics or export CSVs: **ratings** (one row per rating, with `parent_question_id` when the question has a parent) and **documents** (one row per parent, so a shared long document is not repeated on every rating). Join them on `parent_row_id` = `row_id` — the numeric database ids — not on the string `question_id`, which is allowed to repeat within an experiment. The *include preview data* toggle controls whether your own test ratings count.
 
+**View feedback** lists what raters wrote on the optional feedback screen after their last question. Once at least five raters have left some, **Write summary** has an AI model read them all and write a short overview with the themes they raised; pick a theme to see the responses behind it. The summary is saved for the whole team, leaves out preview sessions, and says when newer feedback has come in since it was written. Quotes in it are checked word for word against the responses, but read the responses before acting on it.
+
 ## 7. Fetch data programmatically (optional)
 
 Besides the CSV export, there's a read-only **`/api/v1`** API for scripts and inference pipelines that need to pull experiment data directly (e.g. running a model over your questions and comparing against human ratings).

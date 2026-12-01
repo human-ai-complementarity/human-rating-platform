@@ -1107,3 +1107,42 @@ class PilotCheckRun(SQLModel, table=True):
         default=None,
         sa_column=Column(DateTime(timezone=True), nullable=True),
     )
+
+
+class FeedbackSummary(SQLModel, table=True):
+    """An AI summary of the feedback raters left on an experiment's
+    end-of-session screen, written when an admin asks for one.
+
+    Each request adds a row and the page shows the latest. `fingerprint` is a
+    hash of the (rater, feedback) pairs the summary read; the page recomputes
+    it and offers an update when they differ. Preview sessions never go in.
+    """
+
+    __tablename__ = "feedback_summaries"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    experiment_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("experiments.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    overview: str = Field(sa_column=Column(Text, nullable=False))
+    # JSON list of {label, tone, rater_ids, quote}.
+    themes: str = Field(
+        default="[]", sa_column=Column(Text, nullable=False, server_default=text("'[]'"))
+    )
+    response_count: int = Field(sa_column=Column(Integer, nullable=False))
+    fingerprint: str = Field(sa_column=Column(String(64), nullable=False))
+    model: str = Field(sa_column=Column(String(128), nullable=False))
+    requested_by: Optional[str] = Field(default=None, sa_column=Column(String(255), nullable=True))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column=Column(
+            DateTime(timezone=True),
+            nullable=False,
+            server_default=text("CURRENT_TIMESTAMP"),
+        ),
+    )

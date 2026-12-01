@@ -720,6 +720,8 @@ contributors.
 - `GET /api/admin/experiments/{id}/uploads` — list uploads for experiment
 - `GET /api/admin/experiments/{id}/stats` — experiment statistics
 - `GET /api/admin/experiments/{id}/analytics` — rating analytics
+- `GET /api/admin/experiments/{id}/feedback` — what raters wrote on the end-of-session feedback screen, with the latest AI summary
+- `POST /api/admin/experiments/{id}/feedback/summary` — write a new AI summary of that feedback (one LLM call over the non-preview responses; model and minimum response count under `[feedback_summary]` in `config.toml`)
 - `GET /api/admin/experiments/{id}/export` — export ratings as CSV
 - `POST /api/admin/experiments/{id}/prolific/pilot` — create the pilot round draft
 - `POST /api/admin/experiments/{id}/launch` — create the pilot draft from a complete dataset card

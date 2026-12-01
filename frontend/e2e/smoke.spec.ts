@@ -314,6 +314,11 @@ type MockState = {
   submittedFeedback: string[];
   sessionsByExperimentId: Record<number, RaterSessionRecord>;
   analyticsByExperimentId: Record<number, AnalyticsRecord>;
+  feedbackByExperimentId: Record<number, Record<string, unknown>>;
+  // Experiment ids of every summary request, and what the next one answers
+  // (null: the call fails).
+  feedbackSummaryRequests: number[];
+  feedbackSummaryReply: Record<string, unknown> | null;
   statsByExperimentId: Record<number, Record<string, unknown>>;
   questionsBySessionToken: Record<string, RaterQuestionRecord>;
   nextExperimentId: number;
@@ -489,6 +494,9 @@ function createMockState(): MockState {
     submittedFeedback: [],
     sessionsByExperimentId: {},
     analyticsByExperimentId: {},
+    feedbackByExperimentId: {},
+    feedbackSummaryRequests: [],
+    feedbackSummaryReply: null,
     statsByExperimentId: {},
     questionsBySessionToken: {},
     nextExperimentId: 1,
@@ -932,6 +940,22 @@ async function installApiMocks(
         total_raters: 0,
         target_ratings_per_question: experiment?.num_ratings_per_question ?? 3,
       });
+      return;
+    }
+
+    if (pathname.startsWith('/api/admin/') && pathname.endsWith('/feedback/summary') && method === 'POST') {
+      const experimentId = extractExperimentId(url);
+      state.feedbackSummaryRequests.push(experimentId);
+      if (state.feedbackSummaryReply) {
+        await fulfillJson(route, 200, state.feedbackSummaryReply);
+      } else {
+        await fulfillJson(route, 502, { detail: "Couldn't write the summary (RuntimeError). Try again." });
+      }
+      return;
+    }
+
+    if (pathname.startsWith('/api/admin/') && pathname.endsWith('/feedback') && method === 'GET') {
+      await fulfillJson(route, 200, state.feedbackByExperimentId[extractExperimentId(url)]);
       return;
     }
 
@@ -3144,6 +3168,162 @@ test.describe('analytics raters tab', () => {
     await expect(page.getByRole('tab', { name: 'Questions' })).toHaveAttribute('aria-selected', 'true');
     await page.goto('/admin/experiments/1/analytics/overview');
     await expect(page).toHaveURL('/admin/experiments/1/analytics');
+  });
+});
+
+test.describe('feedback page', () => {
+  test.use({ timezoneId: 'UTC', locale: 'en-GB' });
+
+  const RESPONSES = [
+    {
+      rater_id: 11,
+      prolific_id: '660d6a1f4a7f1337de235d11',
+      study_id: 'study-1',
+      session_start: '2026-07-24T14:00:00Z',
+      session_end: '2026-07-24T14:40:00Z',
+      timed_out: true,
+      is_preview: false,
+      num_ratings: 9,
+      feedback: 'The timer ran out on the long code questions.',
+    },
+    {
+      rater_id: 12,
+      prolific_id: '660d6a1f4a7f1337de235d12',
+      study_id: 'study-1',
+      session_start: '2026-07-24T13:00:00Z',
+      session_end: '2026-07-24T13:30:00Z',
+      timed_out: false,
+      is_preview: false,
+      num_ratings: 12,
+      feedback: 'Loved it, though the timer was tight on question 7 and I had to rush the last part.',
+    },
+    {
+      rater_id: 13,
+      prolific_id: '660d6a1f4a7f1337de235d13',
+      study_id: 'study-1',
+      session_start: '2026-07-24T12:00:00Z',
+      session_end: '2026-07-24T12:30:00Z',
+      timed_out: false,
+      is_preview: false,
+      num_ratings: 12,
+      feedback: 'Instructions were unclear when both answers were right.',
+    },
+  ];
+
+  function feedbackState(overrides: Record<string, unknown> = {}) {
+    const state = createMockState();
+    state.experiments = [
+      buildExperiment(state, {
+        id: 1,
+        name: 'Feedback Smoke Test',
+        internal_name: 'Feedback Internal Name',
+        question_count: 2,
+        rating_count: 33,
+        status: 'LAUNCH',
+      }),
+    ];
+    state.nextExperimentId = 2;
+    state.feedbackByExperimentId[1] = {
+      total_raters: 4,
+      responses: RESPONSES,
+      summary: null,
+      summary_response_count: 3,
+      summary_min_responses: 2,
+      summary_unavailable_reason: null,
+      ...overrides,
+    };
+    return state;
+  }
+
+  test('writes a summary on request and filters the responses by its themes', async ({ page }) => {
+    const state = feedbackState();
+    state.feedbackSummaryReply = {
+      overview: 'Raters liked the task, but the timer is too short for long questions.',
+      themes: [
+        {
+          label: 'Timer too short',
+          tone: 'negative',
+          rater_ids: [11, 12],
+          quote: 'The timer ran out on the long code questions.',
+        },
+        { label: 'Instructions unclear on ties', tone: 'negative', rater_ids: [13], quote: null },
+      ],
+      response_count: 3,
+      current_response_count: 3,
+      model: 'openrouter/anthropic/claude-sonnet-4-6',
+      requested_by: 'admin@example.com',
+      created_at: '2026-07-25T09:00:00Z',
+      stale: false,
+    };
+    await installApiMocks(page, state);
+    await page.goto('/admin/experiments/1');
+
+    await page.getByRole('button', { name: 'View feedback' }).click();
+    await expect(page).toHaveURL('/admin/experiments/1/feedback');
+    await expect(page.getByRole('heading', { name: 'Feedback: Feedback Internal Name' })).toBeVisible();
+    await expect(page.getByTestId('feedback-count')).toHaveText('3');
+    const list = page.getByTestId('feedback-responses');
+    await expect(list.getByRole('listitem')).toHaveCount(3);
+
+    // No summary until one is asked for.
+    expect(state.feedbackSummaryRequests).toEqual([]);
+    await page.getByRole('button', { name: 'Write summary' }).click();
+    const summary = page.getByTestId('feedback-summary');
+    await expect(summary).toContainText('Raters liked the task, but the timer is too short');
+    expect(state.feedbackSummaryRequests).toEqual([1]);
+
+    // A theme filters the list to its raters and tags their responses.
+    await summary.getByRole('button', { name: /Timer too short/ }).click();
+    await expect(list.getByRole('listitem')).toHaveCount(2);
+    await expect(list.getByRole('listitem').first()).toContainText('Timer too short');
+    await page.getByRole('button', { name: 'Clear theme filter: Timer too short' }).click();
+    await expect(list.getByRole('listitem')).toHaveCount(3);
+
+    await page.getByLabel('Search feedback').fill('instructions');
+    await expect(list.getByRole('listitem')).toHaveCount(1);
+    await expect(list).toContainText('660d6a1f4a7f1337de235d13');
+    await page.getByLabel('Search feedback').fill('');
+
+    await page.getByRole('button', { name: 'Longest' }).click();
+    await expect(list.getByRole('listitem').first()).toContainText('660d6a1f4a7f1337de235d12');
+  });
+
+  test('a stale summary offers an update, and a failed one says so', async ({ page }) => {
+    const state = feedbackState({
+      summary: {
+        overview: 'An older summary.',
+        themes: [],
+        response_count: 2,
+        current_response_count: 3,
+        model: 'openrouter/anthropic/claude-sonnet-4-6',
+        requested_by: null,
+        created_at: '2026-07-24T13:00:00Z',
+        stale: true,
+      },
+    });
+    await installApiMocks(page, state);
+    await page.goto('/admin/experiments/1/feedback');
+
+    const summary = page.getByTestId('feedback-summary');
+    await expect(summary).toContainText('An older summary.');
+    await expect(summary).toContainText("It doesn't reflect that yet.");
+    await summary.getByRole('button', { name: 'Update with 1 new' }).click();
+    await expect(page.getByTestId('feedback-summary-error')).toContainText("Couldn't write the summary");
+    // The old summary stays on screen.
+    await expect(summary).toContainText('An older summary.');
+  });
+
+  test('too few responses offers no summary', async ({ page }) => {
+    const state = feedbackState({
+      responses: RESPONSES.slice(0, 1),
+      summary_response_count: 1,
+      summary_min_responses: 5,
+    });
+    await installApiMocks(page, state);
+    await page.goto('/admin/experiments/1/feedback');
+
+    await expect(page.getByTestId('feedback-summary')).toContainText('A summary needs at least 5 responses');
+    await expect(page.getByRole('button', { name: 'Write summary' })).toHaveCount(0);
   });
 });
 

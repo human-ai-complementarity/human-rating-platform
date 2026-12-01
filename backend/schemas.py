@@ -838,3 +838,57 @@ class PreparationRequest(BaseModel):
 class AssistanceObservation(BaseModel):
     session_id: int
     wait_ms: float = Field(ge=0, le=600_000)
+
+
+# Feedback page (admin)
+FeedbackTone = Literal["positive", "negative", "neutral"]
+
+
+class FeedbackTheme(BaseModel):
+    """One theme the AI summary found, with the raters whose feedback
+    raised it and, when the model quoted one of them word for word, the quote."""
+
+    label: str
+    tone: FeedbackTone
+    rater_ids: list[int]
+    quote: Optional[str] = None
+
+
+class FeedbackSummaryResponse(BaseModel):
+    overview: str
+    themes: list[FeedbackTheme]
+    # How many responses the summary read, and how many there are now.
+    response_count: int
+    current_response_count: int
+    model: str
+    requested_by: Optional[str] = None
+    created_at: datetime
+    # Feedback was added or changed since this summary was written.
+    stale: bool = False
+
+
+class FeedbackResponseItem(BaseModel):
+    rater_id: int
+    prolific_id: str
+    study_id: Optional[str] = None
+    session_start: datetime
+    session_end: Optional[datetime] = None
+    timed_out: bool
+    is_preview: bool
+    num_ratings: int
+    feedback: str
+
+
+class ExperimentFeedbackResponse(BaseModel):
+    # Raters in the experiment (preview ones only when asked for), to set the
+    # responses against.
+    total_raters: int
+    responses: list[FeedbackResponseItem]
+    # The latest AI summary; None until an admin asks for one.
+    summary: Optional[FeedbackSummaryResponse] = None
+    # What the summary reads: non-preview responses only, whatever the toggle.
+    summary_response_count: int
+    summary_min_responses: int
+    # Why no summary can be written right now (no API key for the model), or
+    # None when one can.
+    summary_unavailable_reason: Optional[str] = None
