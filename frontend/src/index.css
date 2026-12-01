@@ -1483,9 +1483,6 @@ input[type="range"].confidence-unset::-moz-range-thumb {
   }
 }
 
-/* ── Feedback ─────────────────────────────────────────────────────────────
-   The analytics header and stat strip, then the AI summary card and the
-   response list (which is .an-cards at every width). */
 .fb-stats {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }

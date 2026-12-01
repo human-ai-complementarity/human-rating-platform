@@ -659,7 +659,6 @@ export const api = {
     });
   },
 
-  // One LLM call over every non-preview response; resolves when it is written.
   async generateFeedbackSummary(experimentId: number): Promise<FeedbackSummary> {
     return requestJson<FeedbackSummary>(routes.admin.feedbackSummary(experimentId), {
       method: 'POST',

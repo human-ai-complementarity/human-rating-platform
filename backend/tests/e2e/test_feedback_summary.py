@@ -37,8 +37,6 @@ def min_responses():
 
 @pytest.fixture
 def fake_llm(monkeypatch):
-    """`complete` answers with whatever the test puts in `reply`, and keeps the
-    messages it was sent."""
     calls: list[list[dict]] = []
     reply: dict[str, str] = {"text": "{}"}
 
@@ -185,3 +183,30 @@ def test_no_api_key_means_no_summary(client: TestClient, terms_source, min_respo
     assert "OPENROUTER" in page["summary_unavailable_reason"]
     response = client.post(f"/api/admin/experiments/{experiment_id}/feedback/summary")
     assert response.status_code == 503
+
+
+def test_a_summary_counts_only_the_responses_it_read(
+    client: TestClient, terms_source, min_responses, fake_llm, monkeypatch
+):
+    calls, reply = fake_llm
+    experiment_id = _create_experiment(client)
+    _upload(client, experiment_id)
+    dropped = _leave_feedback(client, experiment_id, "PID_A", "Oldest, past the limit.")
+    kept = [
+        _leave_feedback(client, experiment_id, "PID_B", "Second."),
+        _leave_feedback(client, experiment_id, "PID_C", "Newest."),
+    ]
+    monkeypatch.setattr(feedback_service, "TOTAL_CHAR_LIMIT", 40)
+    reply["text"] = json.dumps(
+        {
+            "overview": "Short.",
+            "themes": [{"label": "All", "tone": "neutral", "rater_ids": [dropped, *kept]}],
+        }
+    )
+
+    summary = client.post(f"/api/admin/experiments/{experiment_id}/feedback/summary").json()
+    assert "Oldest" not in calls[0][1]["content"]
+    assert summary["response_count"] == 2
+    assert summary["current_response_count"] == 3
+    assert sorted(summary["themes"][0]["rater_ids"]) == sorted(kept)
+    assert summary["stale"] is False

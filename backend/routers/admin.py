@@ -422,8 +422,7 @@ async def get_experiment_feedback(
     include_preview: bool = Query(False),
     db: AsyncSession = Depends(get_session),
 ):
-    """What raters wrote on the end-of-session screen, with the latest AI
-    summary of it (None until one is asked for)."""
+    """What raters wrote on the end-of-session screen, with the latest AI summary."""
     return await feedback_service.get_experiment_feedback(
         experiment_id, db, include_preview=include_preview
     )
@@ -437,8 +436,7 @@ async def generate_feedback_summary(
     db: AsyncSession = Depends(get_session),
     admin: AdminSession = Depends(require_admin),
 ):
-    """Write a new AI summary of the experiment's (non-preview) feedback. One
-    LLM call; answers when it is done."""
+    """Write a new AI summary of the experiment's non-preview feedback."""
     return await feedback_service.generate_feedback_summary(
         experiment_id, db, requested_by=admin.email
     )

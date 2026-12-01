@@ -266,13 +266,7 @@ class PilotCheckSettings(_StrictModel):
 
 
 class FeedbackSummarySettings(_StrictModel):
-    """The AI summary on an experiment's feedback page: one LLM call over the
-    free text raters left on the end-of-session screen."""
-
-    # <provider>/<model-id>, the same spelling as assistance_models entries.
     model: str = LLMModels.CLAUDE_SONNET
-    # Fewer responses than this and there is nothing to find themes in; the
-    # page lists them and offers no summary.
     min_responses: int = Field(default=5, ge=1, le=1000)
 
 

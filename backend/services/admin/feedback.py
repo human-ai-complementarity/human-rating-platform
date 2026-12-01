@@ -1,13 +1,3 @@
-"""The experiment feedback page: what raters wrote on the optional screen after
-their last question, and an AI summary of it.
-
-The summary is written only when an admin asks (it is one LLM call over every
-response) and is stored, so everyone who opens the page sees the same one.
-It reads non-preview responses only: preview sessions are the team trying the
-study, not raters. A hash of the (rater, feedback) pairs it read marks it
-stale once feedback is added or changed.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -30,9 +20,6 @@ from services.queries import fetch_experiment_or_404
 
 logger = logging.getLogger(__name__)
 
-# What one call may send. A response is at most 5000 characters
-# (RATER_FEEDBACK_MAX_LENGTH); cut each one shorter so a few essays cannot
-# crowd out everyone else, and stop adding responses past the total.
 RESPONSE_CHAR_LIMIT = 2000
 TOTAL_CHAR_LIMIT = 200_000
 MAX_THEMES = 8
@@ -78,9 +65,10 @@ class FeedbackRow:
 async def fetch_feedback_rows(
     experiment_id: int, db: AsyncSession, *, include_preview: bool
 ) -> list[FeedbackRow]:
-    """Every rater in the experiment who left feedback, latest finish first."""
     rating_count = (
         select(Rating.rater_id, func.count(Rating.id).label("n"))
+        .join(Rater, Rater.id == Rating.rater_id)
+        .where(Rater.experiment_id == experiment_id, Rater.feedback.is_not(None))
         .group_by(Rating.rater_id)
         .subquery()
     )
@@ -132,7 +120,6 @@ def fingerprint(rows: list[FeedbackRow]) -> str:
 
 
 def summary_unavailable_reason(model: str) -> str | None:
-    """Why no summary can be written, or None when one can."""
     try:
         missing = missing_key_env_var(model, get_settings().llm)
     except ValueError as exc:
@@ -173,12 +160,7 @@ async def get_experiment_feedback(
     }
 
 
-# ── Writing a summary ─────────────────────────────────────────────────────
-
-
-def build_material(rows: list[FeedbackRow]) -> str:
-    """The responses as the model sees them, one per block, each under the
-    rater id it must cite. Stops adding responses past TOTAL_CHAR_LIMIT."""
+def build_material(rows: list[FeedbackRow]) -> tuple[str, list[FeedbackRow]]:
     blocks: list[str] = []
     total = 0
     for row in rows:
@@ -194,12 +176,10 @@ def build_material(rows: list[FeedbackRow]) -> str:
             break
         blocks.append(block)
         total += len(block)
-    return "\n\n".join(blocks)
+    return "\n\n".join(blocks), rows[: len(blocks)]
 
 
 def _squash(text: str) -> str:
-    """Lower case with runs of whitespace and curly quotes made plain, for
-    checking that a quote really is in a response."""
     text = text.replace("’", "'").replace("‘", "'")
     text = text.replace("“", '"').replace("”", '"')
     return re.sub(r"\s+", " ", text).strip().lower()
@@ -215,9 +195,6 @@ def _rater_ids(value: Any, known: set[int]) -> list[int]:
 
 
 def parse_summary(raw: str, rows: list[FeedbackRow]) -> tuple[str, list[dict[str, Any]]]:
-    """The overview and themes from the model's reply, keeping only what the
-    responses back up: rater ids that exist, and a quote only when it appears
-    word for word in one of its theme's responses."""
     try:
         data = json.loads(strip_markdown_json(raw))
     except json.JSONDecodeError as exc:
@@ -271,14 +248,15 @@ async def generate_feedback_summary(
     if reason:
         raise HTTPException(status_code=503, detail=f"Can't write a summary: {reason}.")
 
+    material, read = build_material(rows)
     messages = [
         {"role": "system", "content": _SYSTEM_PROMPT},
         {
             "role": "user",
             "content": (
-                f"{len(rows)} raters left feedback. Each response starts with its rater "
+                f"{len(read)} raters left feedback. Each response starts with its rater "
                 "id in brackets.\n\n=== Responses ===\n"
-                f"{build_material(rows)}\n=== End of responses ===\n\n{_SHAPE}"
+                f"{material}\n=== End of responses ===\n\n{_SHAPE}"
             ),
         },
     ]
@@ -288,10 +266,9 @@ async def generate_feedback_summary(
             settings=get_settings().llm,
             model=settings.model,
             response_format={"type": "json_object"},
-            # OpenAI's reasoning models reject a non-default temperature.
             temperature=None if settings.model.startswith("oai/") else 0.2,
         )
-        overview, themes = parse_summary(raw, rows)
+        overview, themes = parse_summary(raw, read)
     except Exception as exc:
         logger.warning(
             "Feedback summary failed",
@@ -306,7 +283,7 @@ async def generate_feedback_summary(
         experiment_id=experiment_id,
         overview=overview,
         themes=json.dumps(themes),
-        response_count=len(rows),
+        response_count=len(read),
         fingerprint=fingerprint(rows),
         model=settings.model,
         requested_by=requested_by,

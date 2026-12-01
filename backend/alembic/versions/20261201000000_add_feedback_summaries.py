@@ -1,8 +1,5 @@
 """add feedback summaries
 
-The AI summaries shown at the top of an experiment's feedback page, one row
-per summary an admin asked for; the page shows the latest.
-
 Revision ID: 20261201000000
 Revises: 20261130000000
 Create Date: 2026-12-01 00:00:00.000000

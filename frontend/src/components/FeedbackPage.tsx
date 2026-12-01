@@ -5,8 +5,6 @@ import Feedback from './Feedback';
 import { Banner, BackLink } from './experiment-detail/ui';
 import type { Experiment } from '../types';
 
-// Resolves the experiment for the header, as AnalyticsPage does; Feedback
-// loads the responses and the summary itself.
 function FeedbackPage() {
   const { experimentId } = useParams<{ experimentId: string }>();
   const navigate = useNavigate();

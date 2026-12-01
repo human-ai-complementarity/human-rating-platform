@@ -17,9 +17,6 @@ import {
   secondaryButton,
 } from './experiment-detail/ui';
 
-// Same header language as Analytics: back link, eyebrow + title, one stat
-// strip. Below it, the stored AI summary (written only when an admin asks)
-// and every response, filterable by the summary's themes.
 
 interface FeedbackProps {
   experimentId: number;
@@ -77,7 +74,6 @@ function Feedback({ experimentId, experimentName, experimentStatus, onBack }: Fe
   const [includePreview, setIncludePreview] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
-  // Index into summary.themes; null shows every response.
   const [theme, setTheme] = useState<number | null>(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('newest');
@@ -116,7 +112,6 @@ function Feedback({ experimentId, experimentName, experimentStatus, onBack }: Fe
   const summary = data?.summary ?? null;
   const responses = useMemo(() => data?.responses ?? [], [data]);
 
-  // Theme labels per rater, for the tags on each response.
   const themesByRater = useMemo(() => {
     const map = new Map<number, { label: string; tone: FeedbackTone }[]>();
     for (const t of summary?.themes ?? []) {
@@ -137,7 +132,6 @@ function Feedback({ experimentId, experimentName, experimentStatus, onBack }: Fe
           r.feedback.toLowerCase().includes(needle) ||
           r.prolific_id.toLowerCase().includes(needle))
     );
-    // The API sends newest first.
     return sort === 'longest'
       ? [...filtered].sort((a, b) => b.feedback.length - a.feedback.length)
       : filtered;
@@ -477,7 +471,7 @@ function SummaryCard({
   const newCount = Math.max(0, summary.current_response_count - summary.response_count);
 
   return (
-    <section className="an-card fb-summary" aria-label="AI summary" data-testid="feedback-summary">
+    <section className="an-card fb-summary ph-no-capture" aria-label="AI summary" data-testid="feedback-summary">
       {header(
         <>
           From {summary.response_count} responses · written {formatDate(summary.created_at)}

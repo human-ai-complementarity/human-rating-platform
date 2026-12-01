@@ -547,17 +547,12 @@ export interface RaterAnalytics {
   avg_confidence: number;
 }
 
-// The experiment feedback page: what raters wrote on the optional screen after
-// their last question, and the stored AI summary of it.
 export type FeedbackTone = 'positive' | 'negative' | 'neutral';
 
 export interface FeedbackTheme {
   label: string;
   tone: FeedbackTone;
-  // Raters whose feedback raised it; the list filters by these.
   rater_ids: number[];
-  // Copied word for word from one of those responses; null when the model's
-  // quote could not be found in them.
   quote: string | null;
 }
 
@@ -569,7 +564,6 @@ export interface FeedbackSummary {
   model: string;
   requested_by: string | null;
   created_at: string;
-  // Feedback was added or changed since it was written.
   stale: boolean;
 }
 
@@ -589,7 +583,6 @@ export interface ExperimentFeedback {
   total_raters: number;
   responses: FeedbackResponse[];
   summary: FeedbackSummary | null;
-  // Non-preview responses: what a summary reads, whatever the preview toggle.
   summary_response_count: number;
   summary_min_responses: number;
   summary_unavailable_reason: string | null;
