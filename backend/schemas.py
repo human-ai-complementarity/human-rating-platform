@@ -838,3 +838,48 @@ class PreparationRequest(BaseModel):
 class AssistanceObservation(BaseModel):
     session_id: int
     wait_ms: float = Field(ge=0, le=600_000)
+
+
+# Feedback page (admin)
+FeedbackTone = Literal["positive", "negative", "neutral"]
+
+
+class FeedbackTheme(BaseModel):
+    label: str
+    tone: FeedbackTone
+    rater_ids: list[int]
+    quote: Optional[str] = None
+
+
+class FeedbackSummaryResponse(BaseModel):
+    overview: str
+    themes: list[FeedbackTheme]
+    response_count: int
+    current_response_count: int
+    model: str
+    requested_by: Optional[str] = None
+    created_at: datetime
+    stale: bool = False
+
+
+class FeedbackResponseItem(BaseModel):
+    rater_id: int
+    prolific_id: str
+    study_id: Optional[str] = None
+    session_start: datetime
+    session_end: Optional[datetime] = None
+    timed_out: bool
+    is_preview: bool
+    num_ratings: int
+    feedback: str
+
+
+class ExperimentFeedbackResponse(BaseModel):
+    total_raters: int
+    responses: list[FeedbackResponseItem]
+    summary: Optional[FeedbackSummaryResponse] = None
+    summary_writing: bool = False
+    summary_error: Optional[str] = None
+    summary_response_count: int
+    summary_min_responses: int
+    summary_unavailable_reason: Optional[str] = None

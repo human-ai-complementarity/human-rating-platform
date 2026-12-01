@@ -19,6 +19,7 @@ from logging_config import configure_logging
 from routers import admin, raters, v1
 from services import admin_groups, prolific_to_slack
 from services.assistance.runner import PreparationRunner
+from services.admin import feedback as feedback_service
 from services.pilot_check import runs as pilot_check_runs
 from services.pilot_check.checks import validate_severities
 
@@ -172,6 +173,7 @@ def create_app() -> FastAPI:
             try:
                 # Before the database goes: a cancelled run marks its row aborted.
                 await pilot_check_runs.cancel_runs()
+                await feedback_service.cancel_summaries()
                 await runner.close()
             finally:
                 await database.disconnect()

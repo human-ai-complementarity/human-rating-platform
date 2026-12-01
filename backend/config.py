@@ -265,6 +265,13 @@ class PilotCheckSettings(_StrictModel):
         return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
+class FeedbackSummarySettings(_StrictModel):
+    model: str = "oai/gpt-6-luna"
+    reasoning_effort: Literal["low", "medium", "high"] = "medium"
+    max_output_tokens: int = Field(default=128_000, ge=1)
+    min_responses: int = Field(default=5, ge=1, le=1000)
+
+
 class PrefetchSettings(_StrictModel):
     enable_all: bool = False
     worker_count: int = Field(default=8, ge=2, le=64)
@@ -293,6 +300,7 @@ class Settings(BaseSettings):
     media: MediaSettings = Field(default_factory=MediaSettings)
     prefetch: PrefetchSettings = Field(default_factory=PrefetchSettings)
     pilot_check: PilotCheckSettings = Field(default_factory=PilotCheckSettings)
+    feedback_summary: FeedbackSummarySettings = Field(default_factory=FeedbackSummarySettings)
 
     # Admin/session config (mapped from flat env vars for ergonomics)
     admin_auth_enabled: bool = Field(default=True)

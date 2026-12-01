@@ -6,6 +6,7 @@
 
 import type {
   Analytics,
+  ExperimentFeedback,
   ApiKey,
   ApiKeyCreated,
   ApiKeyScope,
@@ -92,6 +93,8 @@ const routes = {
     uploads: (id: number) => `/admin/experiments/${id}/uploads`,
     stats: (id: number) => `/admin/experiments/${id}/stats`,
     analytics: (id: number) => `/admin/experiments/${id}/analytics`,
+    feedback: (id: number) => `/admin/experiments/${id}/feedback`,
+    feedbackSummary: (id: number) => `/admin/experiments/${id}/feedback/summary`,
     export: (id: number) => `/admin/experiments/${id}/export`,
     exportDocuments: (id: number) => `/admin/experiments/${id}/export/documents`,
     authLogin: '/admin/auth/login',
@@ -643,6 +646,21 @@ export const api = {
   ): Promise<Analytics> {
     return requestJson<Analytics>(routes.admin.analytics(experimentId), {
       query: { ...(includePreview ? { include_preview: 'true' } : {}) },
+    });
+  },
+
+  async getExperimentFeedback(
+    experimentId: number,
+    { includePreview = false }: { includePreview?: boolean } = {}
+  ): Promise<ExperimentFeedback> {
+    return requestJson<ExperimentFeedback>(routes.admin.feedback(experimentId), {
+      query: { ...(includePreview ? { include_preview: 'true' } : {}) },
+    });
+  },
+
+  async generateFeedbackSummary(experimentId: number): Promise<void> {
+    await requestJson<{ status: string }>(routes.admin.feedbackSummary(experimentId), {
+      method: 'POST',
     });
   },
 

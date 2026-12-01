@@ -547,6 +547,49 @@ export interface RaterAnalytics {
   avg_confidence: number;
 }
 
+export type FeedbackTone = 'positive' | 'negative' | 'neutral';
+
+export interface FeedbackTheme {
+  label: string;
+  tone: FeedbackTone;
+  rater_ids: number[];
+  quote: string | null;
+}
+
+export interface FeedbackSummary {
+  overview: string;
+  themes: FeedbackTheme[];
+  response_count: number;
+  current_response_count: number;
+  model: string;
+  requested_by: string | null;
+  created_at: string;
+  stale: boolean;
+}
+
+export interface FeedbackResponse {
+  rater_id: number;
+  prolific_id: string;
+  study_id: string | null;
+  session_start: string;
+  session_end: string | null;
+  timed_out: boolean;
+  is_preview: boolean;
+  num_ratings: number;
+  feedback: string;
+}
+
+export interface ExperimentFeedback {
+  total_raters: number;
+  responses: FeedbackResponse[];
+  summary: FeedbackSummary | null;
+  summary_writing: boolean;
+  summary_error: string | null;
+  summary_response_count: number;
+  summary_min_responses: number;
+  summary_unavailable_reason: string | null;
+}
+
 export interface ProlificStudyConfig {
   description: string;
   estimated_completion_time: number;

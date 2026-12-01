@@ -28,6 +28,7 @@ from schemas import (
     ExperimentDuplicateResponse,
     ExperimentResponse,
     ExperimentUpdate,
+    ExperimentFeedbackResponse,
     PilotCheckRunResponse,
     PilotStudyCreate,
     TagResponse,
@@ -39,6 +40,7 @@ from schemas import (
 )
 from models import ApiKey
 from services import admin as admin_service
+from services.admin import feedback as feedback_service
 from services import api_keys as api_key_service
 from services import terms as terms_service
 from services.pilot_check import runs as pilot_check_runs
@@ -409,6 +411,34 @@ async def get_experiment_analytics(
     return await admin_service.get_experiment_analytics(
         experiment_id=experiment_id, db=db, include_preview=include_preview
     )
+
+
+@secure_router.get(
+    "/experiments/{experiment_id}/feedback", response_model=ExperimentFeedbackResponse
+)
+async def get_experiment_feedback(
+    experiment_id: int,
+    include_preview: bool = Query(False),
+    db: AsyncSession = Depends(get_session),
+):
+    """What raters wrote on the end-of-session screen, with the latest AI summary."""
+    return await feedback_service.get_experiment_feedback(
+        experiment_id, db, include_preview=include_preview
+    )
+
+
+@secure_router.post("/experiments/{experiment_id}/feedback/summary", status_code=202)
+async def generate_feedback_summary(
+    experiment_id: int,
+    request: Request,
+    db: AsyncSession = Depends(get_session),
+    admin: AdminSession = Depends(require_admin),
+):
+    """Start writing a new AI summary of the non-preview feedback. Poll the GET."""
+    await feedback_service.start_feedback_summary(
+        experiment_id, db, request.app.state.database, requested_by=admin.email
+    )
+    return {"status": "writing"}
 
 
 # Prolific writes need a signed-in admin, not an API key: publishing spends
