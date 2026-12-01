@@ -7,7 +7,6 @@
 import type {
   Analytics,
   ExperimentFeedback,
-  FeedbackSummary,
   ApiKey,
   ApiKeyCreated,
   ApiKeyScope,
@@ -659,8 +658,8 @@ export const api = {
     });
   },
 
-  async generateFeedbackSummary(experimentId: number): Promise<FeedbackSummary> {
-    return requestJson<FeedbackSummary>(routes.admin.feedbackSummary(experimentId), {
+  async generateFeedbackSummary(experimentId: number): Promise<void> {
+    await requestJson<{ status: string }>(routes.admin.feedbackSummary(experimentId), {
       method: 'POST',
     });
   },

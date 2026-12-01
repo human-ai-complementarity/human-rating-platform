@@ -583,6 +583,8 @@ export interface ExperimentFeedback {
   total_raters: number;
   responses: FeedbackResponse[];
   summary: FeedbackSummary | null;
+  summary_writing: boolean;
+  summary_error: string | null;
   summary_response_count: number;
   summary_min_responses: number;
   summary_unavailable_reason: string | null;

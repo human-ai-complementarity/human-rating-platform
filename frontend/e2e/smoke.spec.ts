@@ -946,11 +946,13 @@ async function installApiMocks(
     if (pathname.startsWith('/api/admin/') && pathname.endsWith('/feedback/summary') && method === 'POST') {
       const experimentId = extractExperimentId(url);
       state.feedbackSummaryRequests.push(experimentId);
+      const feedback = state.feedbackByExperimentId[experimentId];
       if (state.feedbackSummaryReply) {
-        await fulfillJson(route, 200, state.feedbackSummaryReply);
+        feedback.summary = state.feedbackSummaryReply;
       } else {
-        await fulfillJson(route, 502, { detail: "Couldn't write the summary (RuntimeError). Try again." });
+        feedback.summary_error = "Couldn't write the summary (RuntimeError). Try again.";
       }
+      await fulfillJson(route, 202, { status: 'writing' });
       return;
     }
 
@@ -3227,6 +3229,8 @@ test.describe('feedback page', () => {
       total_raters: 4,
       responses: RESPONSES,
       summary: null,
+      summary_writing: false,
+      summary_error: null,
       summary_response_count: 3,
       summary_min_responses: 2,
       summary_unavailable_reason: null,
@@ -3250,7 +3254,7 @@ test.describe('feedback page', () => {
       ],
       response_count: 3,
       current_response_count: 3,
-      model: 'openrouter/anthropic/claude-sonnet-4-6',
+      model: 'oai/gpt-6-luna',
       requested_by: 'admin@example.com',
       created_at: '2026-07-25T09:00:00Z',
       stale: false,
@@ -3295,7 +3299,7 @@ test.describe('feedback page', () => {
         themes: [],
         response_count: 2,
         current_response_count: 3,
-        model: 'openrouter/anthropic/claude-sonnet-4-6',
+        model: 'oai/gpt-6-luna',
         requested_by: null,
         created_at: '2026-07-24T13:00:00Z',
         stale: true,

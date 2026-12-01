@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -22,6 +23,18 @@ def _leave_feedback(
     )
     assert response.status_code == 200, response.text
     return payload["rater_id"]
+
+
+def _write_summary(client: TestClient, experiment_id: int, timeout: float = 20.0) -> dict:
+    response = client.post(f"/api/admin/experiments/{experiment_id}/feedback/summary")
+    assert response.status_code == 202, response.text
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        page = client.get(f"/api/admin/experiments/{experiment_id}/feedback").json()
+        if not page["summary_writing"]:
+            return page
+        time.sleep(0.1)
+    raise AssertionError("the summary was still being written")
 
 
 @pytest.fixture
@@ -111,9 +124,7 @@ def test_a_summary_keeps_only_what_the_responses_back_up(
         }
     )
 
-    response = client.post(f"/api/admin/experiments/{experiment_id}/feedback/summary")
-    assert response.status_code == 200, response.text
-    summary = response.json()
+    summary = _write_summary(client, experiment_id)["summary"]
     assert summary["overview"] == "Raters liked the task but found the timer short."
     assert summary["response_count"] == 2
     assert summary["stale"] is False
@@ -167,46 +178,19 @@ def test_a_failed_summary_call_stores_nothing(
     _leave_feedback(client, experiment_id, "PID_B", "Two.")
     reply["text"] = "not json"
 
-    response = client.post(f"/api/admin/experiments/{experiment_id}/feedback/summary")
-    assert response.status_code == 502
-    assert "Couldn't write the summary" in response.json()["detail"]
+    page = _write_summary(client, experiment_id)
+    assert "Couldn't write the summary" in page["summary_error"]
     assert client.get(f"/api/admin/experiments/{experiment_id}/feedback").json()["summary"] is None
 
 
-def test_no_api_key_means_no_summary(client: TestClient, terms_source, min_responses, no_judge):
+def test_no_api_key_means_no_summary(client: TestClient, terms_source, min_responses, monkeypatch):
+    monkeypatch.setattr(get_settings().llm, "oai_api_key", "")
     experiment_id = _create_experiment(client)
     _upload(client, experiment_id)
     _leave_feedback(client, experiment_id, "PID_A", "One.")
     _leave_feedback(client, experiment_id, "PID_B", "Two.")
 
     page = client.get(f"/api/admin/experiments/{experiment_id}/feedback").json()
-    assert "OPENROUTER" in page["summary_unavailable_reason"]
+    assert "LLM__OAI_API_KEY" in page["summary_unavailable_reason"]
     response = client.post(f"/api/admin/experiments/{experiment_id}/feedback/summary")
     assert response.status_code == 503
-
-
-def test_a_summary_counts_only_the_responses_it_read(
-    client: TestClient, terms_source, min_responses, fake_llm, monkeypatch
-):
-    calls, reply = fake_llm
-    experiment_id = _create_experiment(client)
-    _upload(client, experiment_id)
-    dropped = _leave_feedback(client, experiment_id, "PID_A", "Oldest, past the limit.")
-    kept = [
-        _leave_feedback(client, experiment_id, "PID_B", "Second."),
-        _leave_feedback(client, experiment_id, "PID_C", "Newest."),
-    ]
-    monkeypatch.setattr(feedback_service, "TOTAL_CHAR_LIMIT", 40)
-    reply["text"] = json.dumps(
-        {
-            "overview": "Short.",
-            "themes": [{"label": "All", "tone": "neutral", "rater_ids": [dropped, *kept]}],
-        }
-    )
-
-    summary = client.post(f"/api/admin/experiments/{experiment_id}/feedback/summary").json()
-    assert "Oldest" not in calls[0][1]["content"]
-    assert summary["response_count"] == 2
-    assert summary["current_response_count"] == 3
-    assert sorted(summary["themes"][0]["rater_ids"]) == sorted(kept)
-    assert summary["stale"] is False

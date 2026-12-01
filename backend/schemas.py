@@ -878,6 +878,8 @@ class ExperimentFeedbackResponse(BaseModel):
     total_raters: int
     responses: list[FeedbackResponseItem]
     summary: Optional[FeedbackSummaryResponse] = None
+    summary_writing: bool = False
+    summary_error: Optional[str] = None
     summary_response_count: int
     summary_min_responses: int
     summary_unavailable_reason: Optional[str] = None

@@ -1121,6 +1121,8 @@ class FeedbackSummary(SQLModel, table=True):
             index=True,
         )
     )
+    status: str = Field(default="writing", sa_column=Column(String(16), nullable=False))
+    error: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
     overview: str = Field(sa_column=Column(Text, nullable=False))
     themes: str = Field(
         default="[]", sa_column=Column(Text, nullable=False, server_default=text("'[]'"))

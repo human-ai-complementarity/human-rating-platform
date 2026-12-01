@@ -29,7 +29,6 @@ from schemas import (
     ExperimentResponse,
     ExperimentUpdate,
     ExperimentFeedbackResponse,
-    FeedbackSummaryResponse,
     PilotCheckRunResponse,
     PilotStudyCreate,
     TagResponse,
@@ -428,18 +427,18 @@ async def get_experiment_feedback(
     )
 
 
-@secure_router.post(
-    "/experiments/{experiment_id}/feedback/summary", response_model=FeedbackSummaryResponse
-)
+@secure_router.post("/experiments/{experiment_id}/feedback/summary", status_code=202)
 async def generate_feedback_summary(
     experiment_id: int,
+    request: Request,
     db: AsyncSession = Depends(get_session),
     admin: AdminSession = Depends(require_admin),
 ):
-    """Write a new AI summary of the experiment's non-preview feedback."""
-    return await feedback_service.generate_feedback_summary(
-        experiment_id, db, requested_by=admin.email
+    """Start writing a new AI summary of the non-preview feedback. Poll the GET."""
+    await feedback_service.start_feedback_summary(
+        experiment_id, db, request.app.state.database, requested_by=admin.email
     )
+    return {"status": "writing"}
 
 
 # Prolific writes need a signed-in admin, not an API key: publishing spends

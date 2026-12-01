@@ -266,7 +266,9 @@ class PilotCheckSettings(_StrictModel):
 
 
 class FeedbackSummarySettings(_StrictModel):
-    model: str = LLMModels.CLAUDE_SONNET
+    model: str = "oai/gpt-6-luna"
+    reasoning_effort: Literal["minimal", "low", "medium", "high"] = "medium"
+    max_output_tokens: int = Field(default=128_000, ge=1)
     min_responses: int = Field(default=5, ge=1, le=1000)
 
 

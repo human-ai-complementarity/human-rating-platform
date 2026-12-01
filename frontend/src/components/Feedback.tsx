@@ -28,6 +28,7 @@ interface FeedbackProps {
 type Sort = 'newest' | 'longest';
 
 const PAGE_SIZE = 50;
+const POLL_MS = 3000;
 
 const TONE_COLOR: Record<FeedbackTone, string> = {
   negative: 'var(--warn)',
@@ -95,13 +96,27 @@ function Feedback({ experimentId, experimentName, experimentStatus, onBack }: Fe
     load();
   }, [load]);
 
+  const writing = data?.summary_writing ?? false;
+
+  useEffect(() => {
+    if (!writing) return;
+    const timer = setInterval(async () => {
+      try {
+        setData(await api.getExperimentFeedback(experimentId, { includePreview }));
+      } catch {
+        return;
+      }
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [writing, experimentId, includePreview]);
+
   const generate = async () => {
     setGenerating(true);
     setSummaryError(null);
     try {
-      const summary = await api.generateFeedbackSummary(experimentId);
+      await api.generateFeedbackSummary(experimentId);
       setTheme(null);
-      setData((prev) => (prev ? { ...prev, summary } : prev));
+      setData(await api.getExperimentFeedback(experimentId, { includePreview }));
     } catch (err) {
       setSummaryError(err instanceof Error ? err.message : 'Unknown error');
     } finally {
@@ -244,8 +259,8 @@ function Feedback({ experimentId, experimentName, experimentStatus, onBack }: Fe
       <SummaryCard
         data={data}
         summary={summary}
-        generating={generating}
-        error={summaryError}
+        generating={generating || writing}
+        error={summaryError ?? data.summary_error}
         activeTheme={theme}
         onPickTheme={(i) => {
           setTheme((current) => (current === i ? null : i));

@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import HTTPException
@@ -13,6 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import get_settings
+from database import Database
 from models import FeedbackSummary, Rater, Rating
 from services.assistance.llm import complete, missing_key_env_var
 from services.assistance.methods.top_n import strip_markdown_json
@@ -20,10 +22,13 @@ from services.queries import fetch_experiment_or_404
 
 logger = logging.getLogger(__name__)
 
-RESPONSE_CHAR_LIMIT = 2000
-TOTAL_CHAR_LIMIT = 200_000
+REQUEST_TIMEOUT_SECONDS = 600
+STALE_AFTER = timedelta(seconds=REQUEST_TIMEOUT_SECONDS + 60)
+INTERRUPTED_MESSAGE = "The server stopped before the summary was written. Try again."
 MAX_THEMES = 8
 TONES = ("positive", "negative", "neutral")
+
+_tasks: set[asyncio.Task] = set()
 
 _SYSTEM_PROMPT = """\
 You summarize the free-text feedback that paid crowd raters left at the end of \
@@ -103,17 +108,6 @@ async def count_raters(experiment_id: int, db: AsyncSession, *, include_preview:
     return int((await db.execute(query)).scalar_one())
 
 
-async def latest_summary(experiment_id: int, db: AsyncSession) -> FeedbackSummary | None:
-    return (
-        await db.execute(
-            select(FeedbackSummary)
-            .where(FeedbackSummary.experiment_id == experiment_id)
-            .order_by(FeedbackSummary.created_at.desc(), FeedbackSummary.id.desc())
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-
-
 def fingerprint(rows: list[FeedbackRow]) -> str:
     material = json.dumps(sorted((r.rater_id, r.feedback) for r in rows))
     return hashlib.sha256(material.encode("utf-8")).hexdigest()
@@ -142,41 +136,8 @@ def _summary_payload(summary: FeedbackSummary, current: list[FeedbackRow]) -> di
     }
 
 
-async def get_experiment_feedback(
-    experiment_id: int, db: AsyncSession, *, include_preview: bool = False
-) -> dict[str, Any]:
-    await fetch_experiment_or_404(experiment_id, db)
-    settings = get_settings().feedback_summary
-    rows = await fetch_feedback_rows(experiment_id, db, include_preview=include_preview)
-    summarized = [r for r in rows if not r.is_preview]
-    summary = await latest_summary(experiment_id, db)
-    return {
-        "total_raters": await count_raters(experiment_id, db, include_preview=include_preview),
-        "responses": [r.__dict__ for r in rows],
-        "summary": _summary_payload(summary, summarized) if summary else None,
-        "summary_response_count": len(summarized),
-        "summary_min_responses": settings.min_responses,
-        "summary_unavailable_reason": summary_unavailable_reason(settings.model),
-    }
-
-
-def build_material(rows: list[FeedbackRow]) -> tuple[str, list[FeedbackRow]]:
-    blocks: list[str] = []
-    total = 0
-    for row in rows:
-        text = row.feedback.strip()
-        if len(text) > RESPONSE_CHAR_LIMIT:
-            text = text[:RESPONSE_CHAR_LIMIT].rstrip() + " [cut]"
-        block = f"[{row.rater_id}] {text}"
-        if total + len(block) > TOTAL_CHAR_LIMIT:
-            logger.warning(
-                "Feedback summary material cut short",
-                extra={"attributes": {"included": len(blocks), "responses": len(rows)}},
-            )
-            break
-        blocks.append(block)
-        total += len(block)
-    return "\n\n".join(blocks), rows[: len(blocks)]
+def build_material(rows: list[FeedbackRow]) -> str:
+    return "\n\n".join(f"[{row.rater_id}] {row.feedback.strip()}" for row in rows)
 
 
 def _squash(text: str) -> str:
@@ -230,9 +191,57 @@ def parse_summary(raw: str, rows: list[FeedbackRow]) -> tuple[str, list[dict[str
     return overview, themes[:MAX_THEMES]
 
 
-async def generate_feedback_summary(
-    experiment_id: int, db: AsyncSession, *, requested_by: str | None = None
+async def latest_summary(
+    experiment_id: int, db: AsyncSession, *, done_only: bool = False
+) -> FeedbackSummary | None:
+    query = select(FeedbackSummary).where(FeedbackSummary.experiment_id == experiment_id)
+    if done_only:
+        query = query.where(FeedbackSummary.status == "done")
+    return (
+        await db.execute(
+            query.order_by(FeedbackSummary.created_at.desc(), FeedbackSummary.id.desc()).limit(1)
+        )
+    ).scalar_one_or_none()
+
+
+def _is_writing(summary: FeedbackSummary | None) -> bool:
+    return (
+        summary is not None
+        and summary.status == "writing"
+        and datetime.now(UTC) - summary.created_at <= STALE_AFTER
+    )
+
+
+async def get_experiment_feedback(
+    experiment_id: int, db: AsyncSession, *, include_preview: bool = False
 ) -> dict[str, Any]:
+    await fetch_experiment_or_404(experiment_id, db)
+    settings = get_settings().feedback_summary
+    rows = await fetch_feedback_rows(experiment_id, db, include_preview=include_preview)
+    summarized = [r for r in rows if not r.is_preview]
+    summary = await latest_summary(experiment_id, db, done_only=True)
+    latest = await latest_summary(experiment_id, db)
+    writing = _is_writing(latest)
+    failed = latest is not None and latest.status != "done" and not writing
+    return {
+        "total_raters": await count_raters(experiment_id, db, include_preview=include_preview),
+        "responses": [r.__dict__ for r in rows],
+        "summary": _summary_payload(summary, summarized) if summary else None,
+        "summary_writing": writing,
+        "summary_error": (latest.error or INTERRUPTED_MESSAGE) if failed else None,
+        "summary_response_count": len(summarized),
+        "summary_min_responses": settings.min_responses,
+        "summary_unavailable_reason": summary_unavailable_reason(settings.model),
+    }
+
+
+async def start_feedback_summary(
+    experiment_id: int,
+    db: AsyncSession,
+    database: Database,
+    *,
+    requested_by: str | None = None,
+) -> None:
     await fetch_experiment_or_404(experiment_id, db)
     settings = get_settings().feedback_summary
     rows = await fetch_feedback_rows(experiment_id, db, include_preview=False)
@@ -247,48 +256,96 @@ async def generate_feedback_summary(
     reason = summary_unavailable_reason(settings.model)
     if reason:
         raise HTTPException(status_code=503, detail=f"Can't write a summary: {reason}.")
-
-    material, read = build_material(rows)
-    messages = [
-        {"role": "system", "content": _SYSTEM_PROMPT},
-        {
-            "role": "user",
-            "content": (
-                f"{len(read)} raters left feedback. Each response starts with its rater "
-                "id in brackets.\n\n=== Responses ===\n"
-                f"{material}\n=== End of responses ===\n\n{_SHAPE}"
-            ),
-        },
-    ]
-    try:
-        raw = await complete(
-            messages,
-            settings=get_settings().llm,
-            model=settings.model,
-            response_format={"type": "json_object"},
-            temperature=None if settings.model.startswith("oai/") else 0.2,
-        )
-        overview, themes = parse_summary(raw, read)
-    except Exception as exc:
-        logger.warning(
-            "Feedback summary failed",
-            extra={"attributes": {"experiment_id": experiment_id, "error": str(exc)[:500]}},
-        )
-        raise HTTPException(
-            status_code=502,
-            detail=f"Couldn't write the summary ({type(exc).__name__}). Try again.",
-        ) from exc
+    if _is_writing(await latest_summary(experiment_id, db)):
+        return
 
     summary = FeedbackSummary(
         experiment_id=experiment_id,
-        overview=overview,
-        themes=json.dumps(themes),
-        response_count=len(read),
+        status="writing",
+        overview="",
+        response_count=len(rows),
         fingerprint=fingerprint(rows),
         model=settings.model,
         requested_by=requested_by,
     )
     db.add(summary)
     await db.commit()
-    await db.refresh(summary)
-    return _summary_payload(summary, rows)
+    task = asyncio.create_task(
+        write_summary(summary.id, database), name=f"feedback-summary-{summary.id}"
+    )
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+
+
+async def cancel_summaries() -> None:
+    tasks = list(_tasks)
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+
+
+async def _finish(summary_id: int, database: Database, **values: Any) -> None:
+    async with database.session() as db:
+        summary = await db.get(FeedbackSummary, summary_id)
+        if summary is None:
+            return
+        for name, value in values.items():
+            setattr(summary, name, value)
+        await db.commit()
+
+
+async def write_summary(summary_id: int, database: Database) -> None:
+    settings = get_settings().feedback_summary
+    try:
+        async with database.session() as db:
+            summary = await db.get(FeedbackSummary, summary_id)
+            if summary is None:
+                return
+            rows = await fetch_feedback_rows(summary.experiment_id, db, include_preview=False)
+        raw = await complete(
+            [
+                {"role": "system", "content": _SYSTEM_PROMPT},
+                {
+                    "role": "user",
+                    "content": (
+                        f"{len(rows)} raters left feedback. Each response starts with its "
+                        "rater id in brackets.\n\n=== Responses ===\n"
+                        f"{build_material(rows)}\n=== End of responses ===\n\n{_SHAPE}"
+                    ),
+                },
+            ],
+            settings=get_settings().llm.model_copy(
+                update={
+                    "max_tokens": settings.max_output_tokens,
+                    "request_timeout": REQUEST_TIMEOUT_SECONDS,
+                    "max_retries": 0,
+                }
+            ),
+            model=summary.model,
+            response_format={"type": "json_object"},
+            reasoning_effort=settings.reasoning_effort,
+        )
+        overview, themes = parse_summary(raw, rows)
+        await _finish(
+            summary_id,
+            database,
+            status="done",
+            overview=overview,
+            themes=json.dumps(themes),
+            response_count=len(rows),
+            fingerprint=fingerprint(rows),
+        )
+    except asyncio.CancelledError:
+        await _finish(summary_id, database, status="failed", error=INTERRUPTED_MESSAGE)
+        raise
+    except Exception as exc:
+        logger.warning(
+            "Feedback summary failed",
+            extra={"attributes": {"summary_id": summary_id, "error": str(exc)[:500]}},
+        )
+        await _finish(
+            summary_id,
+            database,
+            status="failed",
+            error=f"Couldn't write the summary ({type(exc).__name__}). Try again.",
+        )

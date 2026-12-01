@@ -50,6 +50,8 @@ auto_start = true
 
 [feedback_summary]
 # The AI summary at the top of an experiment's feedback page.
-model = "openrouter/anthropic/claude-sonnet-4-6"
+model = "oai/gpt-6-luna"
+reasoning_effort = "medium"
+max_output_tokens = 128000
 # Below this many (non-preview) responses the page offers no summary.
 min_responses = 5

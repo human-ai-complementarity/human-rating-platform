@@ -26,6 +26,8 @@ def upgrade() -> None:
             sa.ForeignKey("experiments.id", ondelete="CASCADE"),
             nullable=False,
         ),
+        sa.Column("status", sa.String(length=16), nullable=False),
+        sa.Column("error", sa.Text(), nullable=True),
         sa.Column("overview", sa.Text(), nullable=False),
         sa.Column("themes", sa.Text(), nullable=False, server_default=sa.text("'[]'")),
         sa.Column("response_count", sa.Integer(), nullable=False),
