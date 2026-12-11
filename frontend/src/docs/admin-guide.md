@@ -94,12 +94,12 @@ The **first** upload that declares a value populates the experiment. Later uploa
 
 The step is a list of sections (intro text, question framing, question display, rater rules, AI prompt, consent and content, notes). Each heading shows a one-line summary of what the section holds and collapses it. One **Save settings** button at the foot saves every section together, and leaving the step with unsaved changes asks first.
 
-**Rater rules** holds two switches, both off by default and both locked once the experiment launches:
+**Rater rules** holds one switch, **Strictly forbid internet and AI tools**, off by default and locked once the experiment launches. Turning it on does two things:
 
-- **Block copy and paste on the rating screen.** Raters can't select, copy or cut anything on the rating screen, or paste into an answer. It makes lifting a question into another tool slower; it doesn't stop a screenshot.
-- **Strictly forbid internet and AI tools.** The "Before you start" box normally tells raters to use the internet and AI tools however they like, except to look for a published answer. With this on it says both are strictly forbidden: no web search, no AI tool, answer from the study and your own knowledge only. In a study with an assistance method, the ban exempts the assistance built into the study. The section quotes the exact sentence raters will read. It changes the instruction text only; nothing checks what a rater does in another tab.
+- **Forbids internet and AI tools in the instructions.** The "Before you start" box normally tells raters to use the internet and AI tools however they like, except to look for a published answer. With the switch on it says both are strictly forbidden: no web search, no AI tool, answer from the study and your own knowledge only. In a study with an assistance method, the ban exempts the assistance built into the study. The section quotes the exact sentence raters will read. Nothing checks what a rater does in another tab.
+- **Blocks copy and paste on the rating screen.** Raters can't select, copy or cut anything on the rating screen, or paste into an answer. It makes lifting a question into another tool slower; it doesn't stop a screenshot.
 
-Uploads can't set these; an API client sets `block_copy_paste` and `forbid_outside_tools` when it creates the experiment or with a PATCH.
+Uploads can't set it; an API client sets `forbid_outside_tools` when it creates the experiment or with a PATCH.
 
 ### Always preview
 
@@ -156,6 +156,8 @@ Once the pilot closes, a **Recommendation for next round** panel appears with a 
 ## 6. View results
 
 The **Overview** section shows live progress. From there you can open analytics or export CSVs: **ratings** (one row per rating, with `parent_question_id` when the question has a parent) and **documents** (one row per parent, so a shared long document is not repeated on every rating). Join them on `parent_row_id` = `row_id` — the numeric database ids — not on the string `question_id`, which is allowed to repeat within an experiment. The *include preview data* toggle controls whether your own test ratings count.
+
+**View feedback** lists what raters wrote on the optional feedback screen after their last question. Once at least five raters have left some, **Write summary** has an AI model read them all and write a short overview with the themes they raised; pick a theme to see the responses behind it. The summary is saved for the whole team, leaves out preview sessions, and says when newer feedback has come in since it was written. Quotes in it are checked word for word against the responses, but read the responses before acting on it.
 
 ## 7. Fetch data programmatically (optional)
 

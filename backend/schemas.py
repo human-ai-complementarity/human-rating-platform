@@ -212,7 +212,6 @@ class ExperimentCreate(BaseModel):
     # Rater terms; see ExperimentUpdate. Empty flags for an ordinary study.
     study_flags: list[StudyFlag] = Field(default_factory=list)
     content_warning_details: Optional[str] = None
-    block_copy_paste: bool = False
     forbid_outside_tools: bool = False
 
 
@@ -328,7 +327,6 @@ class ExperimentResponse(BaseModel):
     debrief_statement_ref: Optional[str] = None
     is_markdown: bool = False
     render_math: bool = False
-    block_copy_paste: bool = False
     forbid_outside_tools: bool = False
     prolific_pool: Optional[str] = Field(default=None, max_length=255)
     status: ExperimentStatus = ExperimentStatus.DRAFT
@@ -412,7 +410,6 @@ class ExperimentUpdate(BaseModel):
     content_warning_details: Optional[str] = None
     is_markdown: Optional[bool] = None
     render_math: Optional[bool] = None
-    block_copy_paste: Optional[bool] = None
     forbid_outside_tools: Optional[bool] = None
     prolific_pool: Optional[str] = Field(default=None, max_length=255)
     # None means "leave unchanged". Locked once the experiment leaves DRAFT:
@@ -487,7 +484,6 @@ class RaterStartResponse(BaseModel):
     rater_session_token: str
     assistance_method: str = "none"
     assistance_instructions: Optional[str] = None
-    block_copy_paste: bool = False
     forbid_outside_tools: bool = False
     # The consent statement this rater must agree to, rendered with the
     # study's placeholders filled, as Markdown like the description.
@@ -842,3 +838,48 @@ class PreparationRequest(BaseModel):
 class AssistanceObservation(BaseModel):
     session_id: int
     wait_ms: float = Field(ge=0, le=600_000)
+
+
+# Feedback page (admin)
+FeedbackTone = Literal["positive", "negative", "neutral"]
+
+
+class FeedbackTheme(BaseModel):
+    label: str
+    tone: FeedbackTone
+    rater_ids: list[int]
+    quote: Optional[str] = None
+
+
+class FeedbackSummaryResponse(BaseModel):
+    overview: str
+    themes: list[FeedbackTheme]
+    response_count: int
+    current_response_count: int
+    model: str
+    requested_by: Optional[str] = None
+    created_at: datetime
+    stale: bool = False
+
+
+class FeedbackResponseItem(BaseModel):
+    rater_id: int
+    prolific_id: str
+    study_id: Optional[str] = None
+    session_start: datetime
+    session_end: Optional[datetime] = None
+    timed_out: bool
+    is_preview: bool
+    num_ratings: int
+    feedback: str
+
+
+class ExperimentFeedbackResponse(BaseModel):
+    total_raters: int
+    responses: list[FeedbackResponseItem]
+    summary: Optional[FeedbackSummaryResponse] = None
+    summary_writing: bool = False
+    summary_error: Optional[str] = None
+    summary_response_count: int
+    summary_min_responses: int
+    summary_unavailable_reason: Optional[str] = None

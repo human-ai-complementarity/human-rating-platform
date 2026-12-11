@@ -183,10 +183,12 @@ class Experiment(SQLModel, table=True):
         default=False,
         sa_column=Column(Boolean, nullable=False, server_default=text("false")),
     )
-    block_copy_paste: bool = Field(
-        default=False,
-        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
-    )
+    # The one rater restriction, with two effects: the instruction screen says
+    # internet and AI tools are strictly forbidden (the study's own built-in
+    # assistance is exempt), and the rating screen blocks select, copy, cut
+    # and paste. The retired `block_copy_paste` column is still in the table,
+    # unmapped, until a later migration drops it: the release before this one
+    # selects it, so dropping it here would break that release mid-deploy.
     forbid_outside_tools: bool = Field(
         default=False,
         sa_column=Column(Boolean, nullable=False, server_default=text("false")),
@@ -1104,4 +1106,36 @@ class PilotCheckRun(SQLModel, table=True):
     finished_at: Optional[datetime] = Field(
         default=None,
         sa_column=Column(DateTime(timezone=True), nullable=True),
+    )
+
+
+class FeedbackSummary(SQLModel, table=True):
+    __tablename__ = "feedback_summaries"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    experiment_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("experiments.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    status: str = Field(default="writing", sa_column=Column(String(16), nullable=False))
+    error: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+    overview: str = Field(sa_column=Column(Text, nullable=False))
+    themes: str = Field(
+        default="[]", sa_column=Column(Text, nullable=False, server_default=text("'[]'"))
+    )
+    response_count: int = Field(sa_column=Column(Integer, nullable=False))
+    fingerprint: str = Field(sa_column=Column(String(64), nullable=False))
+    model: str = Field(sa_column=Column(String(128), nullable=False))
+    requested_by: Optional[str] = Field(default=None, sa_column=Column(String(255), nullable=True))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column=Column(
+            DateTime(timezone=True),
+            nullable=False,
+            server_default=text("CURRENT_TIMESTAMP"),
+        ),
     )

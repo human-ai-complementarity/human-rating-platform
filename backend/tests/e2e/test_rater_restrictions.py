@@ -1,7 +1,8 @@
-"""`block_copy_paste` and `forbid_outside_tools`: per-experiment rater restrictions.
+"""`forbid_outside_tools`: the per-experiment rater restriction.
 
 Set at create or by PATCH, copied by a duplicate, and sent to the rater with
-the session so the rating and instruction screens can apply them. The lock
+the session so the instruction screen can forbid internet and AI tools and the
+rating screen can block copy and paste. The lock
 after launch is covered with the rendering flags in test_characterization.py.
 """
 
@@ -10,7 +11,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-FIELDS = ["block_copy_paste", "forbid_outside_tools"]
+FIELDS = ["forbid_outside_tools"]
 
 
 def _create(client: TestClient, **fields) -> dict:

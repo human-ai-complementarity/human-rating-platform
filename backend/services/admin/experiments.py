@@ -222,7 +222,6 @@ async def create_experiment(
         group_id=group_id,
         study_flags=_flag_values(payload.study_flags),
         content_warning_details=(payload.content_warning_details or "").strip() or None,
-        block_copy_paste=payload.block_copy_paste,
         forbid_outside_tools=payload.forbid_outside_tools,
     )
     validate_terms_config(db_experiment)
@@ -510,7 +509,6 @@ _LOCKED_SCALAR_FIELDS = (
     "session_duration_minutes",
     "is_markdown",
     "render_math",
-    "block_copy_paste",
     "forbid_outside_tools",
 )
 
@@ -602,7 +600,6 @@ async def duplicate_experiment(
         content_warning_details=source.content_warning_details,
         is_markdown=source.is_markdown,
         render_math=source.render_math,
-        block_copy_paste=source.block_copy_paste,
         forbid_outside_tools=source.forbid_outside_tools,
         prolific_pool=source.prolific_pool,
         group_id=source.group_id,
