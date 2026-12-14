@@ -218,8 +218,9 @@ async def get_experiment_feedback(
     settings = get_settings().feedback_summary
     rows = await fetch_feedback_rows(experiment_id, db, include_preview=include_preview)
     summarized = [r for r in rows if not r.is_preview]
-    summary = await latest_summary(experiment_id, db, done_only=True)
+    # Latest first: a summary that finishes between the two reads then shows as still writing.
     latest = await latest_summary(experiment_id, db)
+    summary = await latest_summary(experiment_id, db, done_only=True)
     writing = _is_writing(latest)
     failed = latest is not None and latest.status != "done" and not writing
     return {
