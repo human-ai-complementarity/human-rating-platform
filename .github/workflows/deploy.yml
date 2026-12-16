@@ -192,7 +192,7 @@ jobs:
           RENDER_WEB_SERVICE_ID: ${{ secrets.RENDER_WEB_SERVICE_ID }}
           RENDER_COMMIT_ID: ${{ needs.resolve-target.outputs.deploy_sha }}
           RENDER_DEPLOY_TARGET: ${{ needs.resolve-target.outputs.target }}
-          RENDER_LOG_MODE: tail
+          RENDER_LOG_MODE: quiet
           RENDER_DEPLOY_POLL_SECONDS: "10"
           RENDER_DEPLOY_TIMEOUT_SECONDS: "1200"
           RENDER_ARTIFACT_DIR: artifacts/render-deploy
