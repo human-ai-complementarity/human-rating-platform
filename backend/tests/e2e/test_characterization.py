@@ -3144,6 +3144,35 @@ def test_prolific_round_completed_is_not_refetched(client: TestClient, enable_pr
 
 
 @respx.mock
+def test_prolific_round_completed_refreshes_until_no_submission_is_in_progress(
+    client: TestClient, enable_prolific
+):
+    experiment, _pilot = _create_prolific_experiment(client)
+    experiment_id = experiment["id"]
+
+    _mock_publish_study()
+    assert (
+        client.post(f"/api/admin/experiments/{experiment_id}/prolific/rounds/1/publish").status_code
+        == 200
+    )
+
+    _mock_get_study(study_status="COMPLETED")
+    _mock_submissions(statuses=["APPROVED", "ACTIVE"])
+    rounds = client.get(f"/api/admin/experiments/{experiment_id}/prolific/rounds").json()
+    assert rounds[0]["prolific_study_status"] == "COMPLETED"
+    assert rounds[0]["submissions_in_progress"] == 1
+
+    _mock_submissions(statuses=["APPROVED", "TIMED-OUT"])
+    rounds = client.get(f"/api/admin/experiments/{experiment_id}/prolific/rounds").json()
+    assert rounds[0]["submissions_in_progress"] == 0
+
+    route = _mock_get_study(study_status="COMPLETED")
+    fetches = route.call_count
+    client.get(f"/api/admin/experiments/{experiment_id}/prolific/rounds")
+    assert route.call_count == fetches
+
+
+@respx.mock
 def test_prolific_delete_calls_prolific_api_for_all_rounds(client: TestClient, enable_prolific):
     experiment, _pilot = _create_prolific_experiment(client)
     experiment_id = experiment["id"]
