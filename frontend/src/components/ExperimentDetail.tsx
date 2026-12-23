@@ -1255,6 +1255,14 @@ function ExperimentDetail({
           )}
           <button
             type="button"
+            className="xd-btn"
+            onClick={() => navigate(`/admin/experiments/${experiment.id}/feedback`)}
+            style={{ ...secondaryButton, padding: '0 14px' }}
+          >
+            View feedback
+          </button>
+          <button
+            type="button"
             className="xd-btn xd-primary"
             onClick={() => navigate(`/admin/experiments/${experiment.id}/analytics`)}
             style={{ ...primaryButton, padding: '0 16px' }}

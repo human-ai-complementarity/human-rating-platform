@@ -54,7 +54,6 @@ export interface Experiment {
   debrief_statement_ref: string | null;
   is_markdown: boolean;
   render_math: boolean;
-  block_copy_paste: boolean;
   forbid_outside_tools: boolean;
   prolific_pool: string | null;
   status: ExperimentStatus;
@@ -425,8 +424,9 @@ export interface Session {
   rater_session_token: string;
   assistance_method: string;
   assistance_instructions: string | null;
-  // Absent on a session stored before these existed, which reads as off.
-  block_copy_paste?: boolean;
+  // The instructions forbid internet and AI tools, and the rating screen
+  // blocks copy and paste. Absent on a session stored before it existed,
+  // which reads as off.
   forbid_outside_tools?: boolean;
   // The consent statement with the study's placeholders filled, as Markdown.
   // Shown until `consented_at` is set.
@@ -545,6 +545,49 @@ export interface RaterAnalytics {
   total_response_time_seconds: number;
   avg_response_time_seconds: number;
   avg_confidence: number;
+}
+
+export type FeedbackTone = 'positive' | 'negative' | 'neutral';
+
+export interface FeedbackTheme {
+  label: string;
+  tone: FeedbackTone;
+  rater_ids: number[];
+  quote: string | null;
+}
+
+export interface FeedbackSummary {
+  overview: string;
+  themes: FeedbackTheme[];
+  response_count: number;
+  current_response_count: number;
+  model: string;
+  requested_by: string | null;
+  created_at: string;
+  stale: boolean;
+}
+
+export interface FeedbackResponse {
+  rater_id: number;
+  prolific_id: string;
+  study_id: string | null;
+  session_start: string;
+  session_end: string | null;
+  timed_out: boolean;
+  is_preview: boolean;
+  num_ratings: number;
+  feedback: string;
+}
+
+export interface ExperimentFeedback {
+  total_raters: number;
+  responses: FeedbackResponse[];
+  summary: FeedbackSummary | null;
+  summary_writing: boolean;
+  summary_error: string | null;
+  summary_response_count: number;
+  summary_min_responses: number;
+  summary_unavailable_reason: string | null;
 }
 
 export interface ProlificStudyConfig {

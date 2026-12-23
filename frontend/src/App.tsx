@@ -7,6 +7,7 @@ import AdminDocs from './components/AdminDocs';
 import ApiKeysPage from './components/ApiKeysPage';
 import ExperimentDetailPage from './components/ExperimentDetailPage';
 import AnalyticsPage from './components/AnalyticsPage';
+import FeedbackPage from './components/FeedbackPage';
 import LoginPage from './components/LoginPage';
 import LandingPage from './components/LandingPage';
 import { api } from './api';
@@ -104,6 +105,21 @@ function App() {
             <SignedIn>
               <AdminPage>
                 <AnalyticsPage />
+              </AdminPage>
+            </SignedIn>
+            <SignedOut>
+              <LoginPage />
+            </SignedOut>
+          </>
+        }
+      />
+      <Route
+        path="/admin/experiments/:experimentId/feedback"
+        element={
+          <>
+            <SignedIn>
+              <AdminPage>
+                <FeedbackPage />
               </AdminPage>
             </SignedIn>
             <SignedOut>

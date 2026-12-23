@@ -47,3 +47,11 @@ gate_mode = "warn"
 auto_start = true
 # Per-check severity overrides, e.g. markdown_mode = "info".
 [pilot_check.severities]
+
+[feedback_summary]
+# The AI summary at the top of an experiment's feedback page.
+model = "oai/gpt-6-luna"
+reasoning_effort = "medium"
+max_output_tokens = 128000
+# Below this many (non-preview) responses the page offers no summary.
+min_responses = 5

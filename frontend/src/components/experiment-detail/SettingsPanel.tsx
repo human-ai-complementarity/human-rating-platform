@@ -14,7 +14,6 @@ export interface SettingsForm {
   prolific_pool: string;
   is_markdown: boolean;
   render_math: boolean;
-  block_copy_paste: boolean;
   forbid_outside_tools: boolean;
   study_flags: StudyFlag[];
   content_warning_details: string;
@@ -27,7 +26,7 @@ const TEXT_FIELDS: DatasetMetaField[] = [
   'human_prompt_suffix',
   'prolific_pool',
 ];
-const FLAG_FIELDS = ['is_markdown', 'render_math', 'block_copy_paste', 'forbid_outside_tools'] as const;
+const FLAG_FIELDS = ['is_markdown', 'render_math', 'forbid_outside_tools'] as const;
 
 export function settingsFormFrom(experiment: Experiment): SettingsForm {
   return {
@@ -38,7 +37,6 @@ export function settingsFormFrom(experiment: Experiment): SettingsForm {
     prolific_pool: experiment.prolific_pool ?? '',
     is_markdown: experiment.is_markdown,
     render_math: experiment.render_math,
-    block_copy_paste: experiment.block_copy_paste,
     forbid_outside_tools: experiment.forbid_outside_tools,
     study_flags: experiment.study_flags,
     content_warning_details: experiment.content_warning_details ?? '',
@@ -213,16 +211,14 @@ export function SettingsPanel({
 
   const hasPrefix = form.human_prompt_prefix.trim() !== '';
   const hasSuffix = form.human_prompt_suffix.trim() !== '';
-  const rules = [
-    form.forbid_outside_tools && 'Internet and AI tools forbidden',
-    form.block_copy_paste && 'Copy and paste blocked',
-  ].filter(Boolean);
   const summaries: Record<SectionId, string> = {
     intro: form.description.trim() ? `${wordCount(form.description)} words` : 'Empty',
     framing:
       hasPrefix && hasSuffix ? 'Prefix and suffix' : hasPrefix ? 'Prefix only' : hasSuffix ? 'Suffix only' : 'None',
     display: `Markdown ${onOff(form.is_markdown)} · Math ${onOff(form.render_math)}`,
-    rules: rules.length ? rules.join(' · ') : 'No restrictions',
+    rules: form.forbid_outside_tools
+      ? 'Internet and AI tools forbidden · Copy and paste blocked'
+      : 'No restrictions',
     ai: form.system_prompt.trim() ? `${wordCount(form.system_prompt)} words` : 'Empty',
     consent: form.study_flags.length
       ? form.study_flags.map((flag) => STUDY_FLAG_EFFECTS[flag].label).join(' · ')
@@ -309,7 +305,7 @@ export function SettingsPanel({
         <ToggleRow
           id="meta-forbid_outside_tools"
           label="Strictly forbid internet and AI tools"
-          hint="Changes one line of the rater's instruction screen. It is an instruction only: nothing checks what a rater does in another tab."
+          hint="The rater's instruction screen says both are strictly forbidden, and raters cannot select, copy or cut anything on the rating screen, or paste into an answer. A deterrent rather than a lock: nothing checks what a rater does in another tab, and a screenshot still works."
           checked={form.forbid_outside_tools}
           onChange={(value) => onChange({ forbid_outside_tools: value })}
           disabled={isLocked}
@@ -342,14 +338,6 @@ export function SettingsPanel({
             />
           </div>
         </ToggleRow>
-        <ToggleRow
-          id="meta-block_copy_paste"
-          label="Block copy and paste on the rating screen"
-          hint="Raters cannot select, copy or cut anything on the rating screen, or paste into an answer. A deterrent rather than a lock: a screenshot still works."
-          checked={form.block_copy_paste}
-          onChange={(value) => onChange({ block_copy_paste: value })}
-          disabled={isLocked}
-        />
       </>
     ),
     ai: textField('system_prompt', 'textarea', 140),
