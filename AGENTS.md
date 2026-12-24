@@ -15,3 +15,7 @@ For a fast check while iterating, `make lint` runs every linter CI gates on (ruf
 - `make ci` needs Docker running and Playwright chromium installed (`cd frontend && npx playwright install chromium`, one-time; on Linux use `--with-deps` to get the OS libraries too).
 - Run backend tests only via `make test` (isolated Docker compose stack), never pytest against a local venv.
 - The `lint` and `ci` skills in `.agents/skills/` cover prerequisites and how to fix each gate's failures.
+
+## Cloud resources
+
+Never create a long-running cloud resource (a VM, a service account, a key, a bucket, a firewall rule) with `gcloud`, a script or the console. Define it in [human-ai-complementarity/cloud](https://github.com/human-ai-complementarity/cloud) by pull request first, with an owner and a removal date; that repo's `AGENTS.md` has the rule in full. When you delete one, remove its service account, keys and grants in the same PR.
